@@ -1,0 +1,76 @@
+.info-text {
+  color: #666;
+  margin-bottom: 20px;
+  font-size: 14px;
+}
+
+.payment-result {
+  margin-top: 30px;
+  padding: 25px;
+  background: #f8f9fa;
+  border-radius: 8px;
+  border-left: 4px solid #28a745;
+}
+
+.payment-result h3 {
+  color: #28a745;
+  margin-bottom: 20px;
+}
+
+.result-grid {
+  display: grid;
+  gap: 15px;
+  margin-bottom: 20px;
+}
+
+.result-item {
+  display: flex;
+  justify-content: space-between;
+  padding: 12px;
+  background: white;
+  border-radius: 5px;
+}
+
+.result-label {
+  font-weight: 600;
+  color: #666;
+}
+
+.result-value {
+  color: #333;
+  font-family: monospace;
+}
+
+.payment-info {
+  margin-top: 20px;
+  padding: 15px;
+  background: #d4edda;
+  border-radius: 5px;
+}
+
+.payment-info p {
+  margin: 5px 0;
+  color: #155724;
+}
+
+.info-list {
+  list-style: none;
+  padding: 0;
+}
+
+.info-list li {
+  padding: 10px 0;
+  padding-left: 25px;
+  position: relative;
+  border-bottom: 1px solid #eee;
+}
+
+.info-list li:before {
+  content: "ℹ️";
+  position: absolute;
+  left: 0;
+}
+
+.info-list li:last-child {
+  border-bottom: none;
+}

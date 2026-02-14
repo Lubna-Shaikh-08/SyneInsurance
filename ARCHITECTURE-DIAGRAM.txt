@@ -1,0 +1,187 @@
+================================================================================
+                    INSURANCE CLAIM MANAGEMENT SYSTEM
+                         Architecture Diagram
+================================================================================
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│                           USER (Browser)                                 │
+│                         Frontend Application                             │
+│                    (HTML + CSS + JavaScript)                             │
+└────────────────────────────┬────────────────────────────────────────────┘
+                             │
+                             │ HTTP Requests
+                             │ (Port 8080)
+                             ↓
+┌─────────────────────────────────────────────────────────────────────────┐
+│                         API GATEWAY                                      │
+│                         (Port 8080)                                      │
+│                    Routes all client requests                            │
+└────────┬────────────────────┬────────────────────┬───────────────────────┘
+         │                    │                    │
+         │                    │                    │
+         ↓                    ↓                    ↓
+┌────────────────┐   ┌────────────────┐   ┌────────────────┐
+│  USER SERVICE  │   │ CLAIM SERVICE  │   │ NOTIFICATION   │
+│   (Port 8081)  │   │  (Port 8083)   │   │    SERVICE     │
+│                │   │                │   │  (Port 8086)   │
+│ - Register     │   │ - Create Claim │   │ - Send Alerts  │
+│ - Login        │   │ - View Claim   │   │ (Optional)     │
+│ - Validate     │   │ - Update Status│   │                │
+│                │   │ - Process Pay  │   │                │
+└────────────────┘   └────────┬───────┘   └────────────────┘
+                              │
+                              │ Feign Client
+                              │ (Service-to-Service)
+                              ↓
+                     ┌────────────────┐
+                     │ PAYMENT SERVICE│
+                     │  (Port 8085)   │
+                     │                │
+                     │ - Create Order │
+                     │ - Verify Pay   │
+                     └────────┬───────┘
+                              │
+                              │ API Call
+                              ↓
+                     ┌────────────────┐
+                     │  RAZORPAY API  │
+                     │  (External)    │
+                     └────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│                      EUREKA SERVICE REGISTRY                             │
+│                         (Port 8761)                                      │
+│                                                                          │
+│  Registered Services:                                                    │
+│  - USER-SERVICE                                                          │
+│  - CLAIM-SERVICE                                                         │
+│  - PAYMENT-SERVICE                                                       │
+│  - API-GATEWAY                                                           │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│                         DATABASE LAYER                                   │
+│                         (MySQL 8.0)                                      │
+│                                                                          │
+│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐                  │
+│  │user_service_ │  │   claimdb    │  │ payment_db   │                  │
+│  │     db       │  │              │  │              │                  │
+│  └──────────────┘  └──────────────┘  └──────────────┘                  │
+└─────────────────────────────────────────────────────────────────────────┘
+
+================================================================================
+                            DATA FLOW
+================================================================================
+
+1. USER REGISTRATION & LOGIN
+   Browser → API Gateway → User Service → Database
+   
+2. CREATE CLAIM
+   Browser → API Gateway → Claim Service → Database
+   
+3. APPROVE CLAIM (Admin)
+   Browser → API Gateway → Claim Service → Database
+   
+4. PROCESS PAYMENT
+   Browser → API Gateway → Claim Service → Payment Service → Razorpay
+                                ↓
+                            Database
+
+================================================================================
+                         INTEGRATION POINTS
+================================================================================
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│                    CLAIM SERVICE ↔ PAYMENT SERVICE                       │
+│                                                                          │
+│  Claim Service (Client)                Payment Service (Server)         │
+│  ┌──────────────────┐                  ┌──────────────────┐            │
+│  │ PaymentClient    │  Feign Client    │ PaymentController│            │
+│  │ (Interface)      │ ───────────────→ │ (REST API)       │            │
+│  │                  │                  │                  │            │
+│  │ createPayment()  │  POST Request    │ /api/payments/   │            │
+│  │                  │  ───────────────→ │     create       │            │
+│  │                  │                  │                  │            │
+│  │ Request DTO:     │                  │ Response DTO:    │            │
+│  │ - claimId        │                  │ - orderId        │            │
+│  │ - userId         │                  │ - amount         │            │
+│  │ - amount         │                  │ - currency       │            │
+│  │                  │                  │ - key            │            │
+│  └──────────────────┘                  └──────────────────┘            │
+│                                                                          │
+│  URL: http://localhost:8085/api/payments/create                         │
+│  Method: POST                                                            │
+│  Content-Type: application/json                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+
+================================================================================
+                         AUTHENTICATION FLOW
+================================================================================
+
+1. User enters credentials in frontend
+2. Frontend sends Basic Auth to API Gateway
+3. API Gateway routes to User Service
+4. User Service validates credentials
+5. Returns user roles (USER/ADMIN)
+6. Frontend stores auth token in LocalStorage
+7. All subsequent requests include auth token
+
+================================================================================
+                         PAYMENT PROCESSING FLOW
+================================================================================
+
+Step 1: User creates claim
+   Frontend → API Gateway → Claim Service
+   Status: SUBMITTED
+
+Step 2: Admin approves claim
+   Frontend → API Gateway → Claim Service
+   Status: APPROVED
+
+Step 3: User processes payment
+   Frontend → API Gateway → Claim Service
+                              ↓
+                         (Feign Client)
+                              ↓
+                       Payment Service
+                              ↓
+                         Razorpay API
+                              ↓
+                    Returns Order Details
+
+================================================================================
+                         SERVICE DEPENDENCIES
+================================================================================
+
+API Gateway
+  ├── Depends on: Eureka Server
+  └── Routes to: All Services
+
+User Service
+  ├── Depends on: Eureka Server, MySQL
+  └── Provides: Authentication
+
+Claim Service
+  ├── Depends on: Eureka Server, MySQL, Payment Service
+  └── Provides: Claim Management
+
+Payment Service
+  ├── Depends on: Eureka Server, MySQL, Razorpay
+  └── Provides: Payment Processing
+
+Notification Service (Optional)
+  ├── Depends on: Eureka Server, Kafka
+  └── Provides: Notifications
+
+================================================================================
+                         PORT ALLOCATION
+================================================================================
+
+8080 - API Gateway (Entry Point)
+8081 - User Service
+8083 - Claim Service
+8085 - Payment Service
+8086 - Notification Service (Optional)
+8761 - Eureka Server
+
+================================================================================

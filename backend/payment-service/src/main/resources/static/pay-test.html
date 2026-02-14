@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Razorpay Payment Test</title>
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+</head>
+<body>
+  <h2>Payment Service Test</h2>
+
+  <label>OrderId:</label>
+  <input id="orderId" value="101" />
+  <br/><br/>
+
+  <label>UserId:</label>
+  <input id="userId" value="1" />
+  <br/><br/>
+
+  <label>Amount (INR):</label>
+  <input id="amount" value="500" />
+  <br/><br/>
+
+  <button onclick="payNow()">Pay Now</button>
+
+  <pre id="out"></pre>
+
+<script>
+const KEY_ID = "rzp_test_SEjV7euB8tZWCk"; // <-- your razorpay.key from application.yaml
+
+function log(msg) {
+  document.getElementById("out").textContent += msg + "\n";
+}
+
+async function payNow() {
+  document.getElementById("out").textContent = "";
+
+  const orderId = Number(document.getElementById("orderId").value);
+  const userId  = Number(document.getElementById("userId").value);
+  const amount  = Number(document.getElementById("amount").value);
+
+  // 1) Create Razorpay Order via your backend
+  const createResp = await fetch("/api/payments/create", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ orderId, userId, amount })
+  });
+
+  if (!createResp.ok) {
+    const txt = await createResp.text();
+    log("CREATE FAILED: " + txt);
+    return;
+  }
+
+  const createData = await createResp.json();
+  log("Create Response: " + JSON.stringify(createData, null, 2));
+
+  // Razorpay expects amount in subunits (paise)
+  const amountPaise = Math.round(createData.amount * 100);
+
+  // 2) Open Razorpay Checkout
+  const options = {
+    key: KEY_ID,
+    amount: amountPaise,
+    currency: createData.currency,
+    name: "Insurance Payment Test",
+    description: "Policy Payment",
+    order_id: createData.razorpayOrderId,
+
+    handler: async function (response) {
+      // Razorpay sends: razorpay_order_id, razorpay_payment_id, razorpay_signature
+      log("Checkout Response: " + JSON.stringify(response, null, 2));
+
+      // 3) Map fields to your VerifyPaymentRequest DTO
+      const verifyBody = {
+        razorpayOrderId: response.razorpay_order_id,
+        razorpayPaymentId: response.razorpay_payment_id,
+        signature: response.razorpay_signature
+      };
+
+      const verifyResp = await fetch("/api/payments/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(verifyBody)
+      });
+
+      const verifyText = await verifyResp.text();
+      log("VERIFY RESPONSE: " + verifyText);
+      alert(verifyText);
+    }
+  };
+
+  const rzp = new Razorpay(options);
+  rzp.open();
+}
+</script>
+</body>
+</html>
